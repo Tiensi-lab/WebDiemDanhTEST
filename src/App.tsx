@@ -16,22 +16,18 @@ import {
   signOut,
 } from "firebase/auth";
 import {
-  Users,
-  CheckCircle2,
   Clock,
   ShieldCheck,
   Search,
   MessageSquare,
-  Lock,
   LogOut,
   ChevronLeft,
   Download,
-  CheckCircle,
   LogIn,
 } from "lucide-react";
 
 // ============================================================
-// 1. CẤU HÌNH FIREBASE CỦA BẠN (ĐÃ TÍCH HỢP SẴN)
+// 1. CẤU HÌNH FIREBASE
 // ============================================================
 const firebaseConfig = {
   apiKey: "AIzaSyAVr_kDWuNabc0XWPE4r7Ez1-AUVMzNgfs",
@@ -44,12 +40,14 @@ const firebaseConfig = {
 };
 
 // ============================================================
-// 2. DANH SÁCH EMAIL ĐƯỢC CẤP PHÉP (ĐÃ CẬP NHẬT THEO HÌNH CỦA BẠN)
+// 2. DANH SÁCH EMAIL ĐƯỢC CẤP PHÉP
 // ============================================================
 const ALLOWED_USERS = {
   "tiensinttbenluc@gmail.com": { role: "commander", team: "Tất cả" },
-  "thcsttbenluctiensi8a5@gmail.com": { role: "leader", team: "Đội 1" },
-  // Bạn có thể thêm các email đội trưởng khác tại đây...
+  "thcsttbenluctieni8a5@gmail.com": { role: "leader", team: "Đội 1" },
+  "doitruong2@gmail.com": { role: "leader", team: "Đội 2" },
+  "doitruong3@gmail.com": { role: "leader", team: "Đội 3" },
+  "doitruong4@gmail.com": { role: "leader", team: "Đội 4" },
 };
 
 const ACTIVITIES = [
@@ -199,7 +197,6 @@ const INITIAL_MEMBERS = [
   { id: "TV115", name: "Phạm Ngọc Kim Thảo ", class: "11A17 ", team: "Đội 4" },
 ];
 
-// Khởi tạo các dịch vụ
 const app = initializeApp(firebaseConfig);
 const db = initializeFirestore(app, { experimentalForceLongPolling: true });
 const auth = getAuth(app);
@@ -217,15 +214,20 @@ export default function App() {
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
       if (firebaseUser) {
-        const email = firebaseUser.email?.toLowerCase();
-        const profile = ALLOWED_USERS[email];
-        if (profile) {
+        // FIX TS2538: Đảm bảo email tồn tại và không bao giờ là undefined trước khi lookup
+        const email = firebaseUser.email
+          ? firebaseUser.email.toLowerCase()
+          : "";
+
+        if (email && email in ALLOWED_USERS) {
+          // @ts-ignore - Ép kiểu để Vercel không bắt lỗi index
+          const profile = ALLOWED_USERS[email];
           setUser(firebaseUser);
           setUserProfile(profile);
           setAuthError("");
         } else {
           signOut(auth);
-          setAuthError(`Email ${email} chưa được cấp phép.`);
+          setAuthError(`Email ${email || "ẩn"} không có quyền truy cập.`);
         }
       } else {
         setUser(null);
@@ -249,7 +251,7 @@ export default function App() {
         });
         setAttendanceData(data);
       },
-      (err) => console.error("Lỗi tải dữ liệu:", err)
+      (err) => console.error("Firebase Sync Error:", err)
     );
   }, [user, userProfile]);
 
@@ -260,9 +262,7 @@ export default function App() {
       await signInWithPopup(auth, provider);
     } catch (error) {
       console.error("Auth Error:", error);
-      setAuthError(
-        "Lỗi kết nối khi đăng nhập Google. Hãy kiểm tra 'Authorized Domains' trong Firebase."
-      );
+      setAuthError("Lỗi kết nối Google. Hãy kiểm tra Authorized domains.");
     } finally {
       setIsLoggingIn(false);
     }
@@ -274,7 +274,7 @@ export default function App() {
   };
 
   const updateAttendance = async (memberId, activityIdx, field, value) => {
-    if (!user || userProfile.role === "commander") return;
+    if (!user || !userProfile || userProfile.role === "commander") return;
     const docId = `${memberId}_act_${activityIdx}`;
     const current = attendanceData[docId] || {
       memberId,
@@ -333,13 +333,16 @@ export default function App() {
     });
     const link = document.createElement("a");
     link.setAttribute("href", URL.createObjectURL(blob));
-    link.setAttribute("download", `Diem_Danh_Tong_Hop.csv`);
+    link.setAttribute(
+      "download",
+      `Bao_Cao_${new Date().toLocaleDateString()}.csv`
+    );
     link.click();
   };
 
   if (!user || !userProfile) {
     return (
-      <div className="min-h-screen bg-slate-900 flex items-center justify-center p-4 font-sans">
+      <div className="min-h-screen bg-slate-900 flex items-center justify-center p-4 font-sans text-slate-900">
         <div className="max-w-md w-full bg-white rounded-[2.5rem] shadow-2xl p-10 text-center">
           <div className="bg-blue-600 w-24 h-24 rounded-3xl flex items-center justify-center mx-auto mb-6 shadow-xl rotate-3">
             <ShieldCheck className="text-white" size={48} />
@@ -348,7 +351,7 @@ export default function App() {
             Hệ Thống Nội Bộ
           </h1>
           <p className="text-slate-500 text-sm mb-8 font-medium">
-            Đăng nhập bằng Email Google được cấp phép.
+            Đăng nhập bằng Email Google cấp phép.
           </p>
           <button
             onClick={handleGoogleLogin}
@@ -359,7 +362,7 @@ export default function App() {
               <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-blue-600"></div>
             ) : (
               <>
-                <LogIn size={20} className="text-blue-600" /> Đăng nhập Google
+                <LogIn size={20} className="text-blue-600" /> Đăng nhập ngay
               </>
             )}
           </button>
@@ -394,7 +397,7 @@ export default function App() {
             <span className="font-bold text-slate-800 truncate text-sm sm:text-base">
               {selectedActivityIdx !== null
                 ? ACTIVITIES[selectedActivityIdx]
-                : "Trang chủ"}
+                : "Trang chính"}
             </span>
           </div>
         </div>
@@ -412,7 +415,7 @@ export default function App() {
             <div className="grid grid-cols-2 gap-4">
               <div className="bg-white p-6 rounded-3xl shadow-sm border text-center">
                 <div className="text-[10px] text-slate-400 font-black mb-1 uppercase tracking-widest">
-                  Tổng TV
+                  Sĩ số
                 </div>
                 <div className="text-3xl font-black text-slate-800">
                   {INITIAL_MEMBERS.length}
@@ -428,14 +431,15 @@ export default function App() {
                 </span>
               </button>
             </div>
+
             <div className="bg-white rounded-[2rem] shadow-sm border overflow-hidden">
               <div className="p-4 bg-slate-50 border-b flex justify-between items-center">
                 <span className="text-[10px] font-black uppercase text-slate-400 tracking-widest">
-                  Theo dõi nhanh
+                  Giám sát nhanh
                 </span>
                 <input
                   placeholder="Tìm..."
-                  className="text-xs border rounded-full px-3 py-1 outline-none focus:border-blue-500"
+                  className="text-xs border rounded-full px-4 py-1 outline-none focus:border-blue-500"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                 />
@@ -444,10 +448,10 @@ export default function App() {
                 <table className="w-full text-[11px]">
                   <thead>
                     <tr className="bg-slate-50 text-slate-400 text-left uppercase">
-                      <th className="p-3">Thành viên</th>
+                      <th className="p-4">Thành viên</th>
                       {ACTIVITIES.map((_, i) => (
                         <th key={i} className="p-3 text-center">
-                          {i + 1}
+                          HĐ {i + 1}
                         </th>
                       ))}
                     </tr>
@@ -455,19 +459,18 @@ export default function App() {
                   <tbody className="divide-y">
                     {filteredMembers.map((m) => (
                       <tr key={m.id} className="hover:bg-blue-50/30">
-                        <td className="p-3 font-bold">
-                          {m.name}
-                          <br />
-                          <span className="text-[9px] text-slate-400 uppercase font-medium">
+                        <td className="p-4">
+                          <div className="font-bold">{m.name}</div>
+                          <div className="text-[9px] text-slate-400 uppercase">
                             {m.team}
-                          </span>
+                          </div>
                         </td>
                         {ACTIVITIES.map((_, i) => (
                           <td key={i} className="p-3 text-center">
                             <div
                               className={`w-2.5 h-2.5 rounded-full mx-auto ${
                                 attendanceData[`${m.id}_act_${i}`]?.confirmed
-                                  ? "bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.5)]"
+                                  ? "bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.4)]"
                                   : "bg-slate-200"
                               }`}
                             />
@@ -528,13 +531,13 @@ export default function App() {
                 size={18}
               />
               <input
-                placeholder="Tìm thành viên..."
+                placeholder="Tìm tên..."
                 className="w-full pl-12 pr-4 py-4 bg-white border-none rounded-2xl shadow-sm outline-none text-lg font-bold"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
               />
             </div>
-            <div className="space-y-3">
+            <div className="space-y-3 pb-20">
               {filteredMembers.map((member) => {
                 const data =
                   attendanceData[`${member.id}_act_${selectedActivityIdx}`] ||
@@ -542,18 +545,18 @@ export default function App() {
                 return (
                   <div
                     key={member.id}
-                    className="bg-white rounded-3xl shadow-sm p-4 border-2 border-transparent transition-all"
+                    className="bg-white rounded-3xl shadow-sm p-5 border-2 border-transparent transition-all"
                   >
                     <div className="flex items-center justify-between mb-4">
                       <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 bg-blue-50 rounded-xl flex items-center justify-center font-black text-blue-600 text-xs">
+                        <div className="w-10 h-10 bg-blue-50 rounded-xl flex items-center justify-center font-black text-blue-600 text-[10px]">
                           {member.id.slice(-3)}
                         </div>
                         <div>
                           <div className="font-black text-slate-800 leading-none">
                             {member.name}
                           </div>
-                          <div className="text-[10px] text-slate-400 font-bold uppercase mt-1">
+                          <div className="text-[10px] text-slate-400 font-bold uppercase mt-1 tracking-tight">
                             {member.class}
                           </div>
                         </div>
@@ -567,16 +570,17 @@ export default function App() {
                             !data.confirmed
                           )
                         }
-                        className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase transition-all flex items-center gap-1 ${
+                        className={`px-5 py-2.5 rounded-xl text-[10px] font-black uppercase transition-all flex items-center gap-1.5 ${
                           data.confirmed
-                            ? "bg-green-600 text-white shadow-lg shadow-green-200"
+                            ? "bg-green-600 text-white shadow-lg"
                             : "bg-slate-100 text-slate-400"
                         }`}
                       >
                         {data.confirmed ? "ĐÃ CHỐT" : "CHỐT"}
                       </button>
                     </div>
-                    <div className="grid grid-cols-2 gap-3 mb-3">
+
+                    <div className="grid grid-cols-2 gap-3 mb-4">
                       <button
                         onClick={() =>
                           updateAttendance(
@@ -593,7 +597,7 @@ export default function App() {
                         }`}
                       >
                         <Clock size={18} className="mb-1" />
-                        <span className="text-[9px] font-black uppercase">
+                        <span className="text-[9px] font-black uppercase tracking-widest">
                           Đầu
                         </span>
                       </button>
@@ -613,13 +617,14 @@ export default function App() {
                         }`}
                       >
                         <Clock size={18} className="mb-1" />
-                        <span className="text-[9px] font-black uppercase">
+                        <span className="text-[9px] font-black uppercase tracking-widest">
                           Cuối
                         </span>
                       </button>
                     </div>
-                    <div className="flex items-center gap-2 bg-slate-50 rounded-xl px-3 py-2 focus-within:bg-white border-2 border-transparent focus-within:border-blue-200 transition-all">
-                      <MessageSquare size={14} className="text-slate-300" />
+
+                    <div className="flex items-center gap-3 bg-slate-50 rounded-2xl px-4 py-3 focus-within:bg-white border-2 border-transparent focus-within:border-blue-100 transition-all">
+                      <MessageSquare size={16} className="text-slate-300" />
                       <input
                         placeholder="Ghi chú..."
                         className="bg-transparent outline-none w-full text-xs font-bold text-slate-600"
